@@ -1,0 +1,286 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Private user account preferences and workspace pointer",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 200 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "defaultWorkspaceId": { "type": "string", "maxLength": 128 },
+        "theme": { "type": "string", "enum": ["light", "dark"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "theme", "createdAt", "updatedAt"]
+    },
+    "Workspace": {
+      "title": "Workspace",
+      "description": "Isolated business workspace configuration",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "slug": { "type": "string", "minLength": 2, "maxLength": 80, "pattern": "^[a-z0-9\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "ownerName": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "maxLength": 80 },
+        "currency": { "type": "string", "maxLength": 10 },
+        "timezone": { "type": "string", "maxLength": 60 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 300 },
+        "logoUrl": { "type": "string", "maxLength": 500 },
+        "orderPrefix": { "type": "string", "maxLength": 12 },
+        "nextOrderSeq": { "type": "number" },
+        "defaultDeliveryCharge": { "type": "number" },
+        "defaultPaymentMethod": { "type": "string", "enum": ["COD", "Bank Transfer", "Cash", "Other"] },
+        "defaultOrderStatus": { "type": "string", "maxLength": 40 },
+        "allowNegativeStock": { "type": "boolean" },
+        "lowStockThreshold": { "type": "number" },
+        "dateFormat": { "type": "string", "maxLength": 24 },
+        "language": { "type": "string", "maxLength": 16 },
+        "plan": { "type": "string", "enum": ["free", "starter", "growth", "business"] },
+        "storefrontEnabled": { "type": "boolean" },
+        "storefrontTagline": { "type": "string", "maxLength": 180 },
+        "onboardingCompleted": { "type": "boolean" },
+        "stockReservationPolicy": { "type": "string", "enum": ["on_create", "on_confirm"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "slug", "ownerId", "ownerName", "currency", "timezone", "plan", "onboardingCompleted", "createdAt", "updatedAt"]
+    },
+    "WorkspaceMember": {
+      "title": "WorkspaceMember",
+      "description": "Authorized team member and role in a workspace",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 200 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["owner", "manager", "staff"] },
+        "status": { "type": "string", "enum": ["active", "invited"] },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "email", "displayName", "role", "status", "joinedAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Catalog product with optional bounded variants list",
+      "type": "object",
+      "properties": {
+        "workspaceId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "sku": { "type": "string", "maxLength": 64 },
+        "category": { "type": "string", "maxLength": 80 },
+        "price": { "type": "number" },
+        "cost": { "type": "number" },
+        "stock": { "type": "number" },
+        "lowStockThreshold": { "type": "number" },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "hasVariants": { "type": "boolean" },
+        "variants": { "type": "array", "description": "Up to 30 size/color/custom variants" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["workspaceId", "name", "sku", "category", "price", "cost", "stock", "lowStockThreshold", "status", "hasVariants", "createdAt", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Customer CRM record scoped to workspace",
+      "type": "object",
+      "properties": {
+        "workspaceId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "phone": { "type": "string", "minLength": 5, "maxLength": 32 },
+        "altPhone": { "type": "string", "maxLength": 32 },
+        "email": { "type": "string", "maxLength": 200 },
+        "address": { "type": "string", "maxLength": 400 },
+        "city": { "type": "string", "maxLength": 80 },
+        "notes": { "type": "string", "maxLength": 600 },
+        "totalOrders": { "type": "number" },
+        "deliveredOrders": { "type": "number" },
+        "cancelledOrders": { "type": "number" },
+        "returnedOrders": { "type": "number" },
+        "totalSpent": { "type": "number" },
+        "lastOrderAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["workspaceId", "name", "phone", "city", "totalOrders", "totalSpent", "createdAt", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer order with line items, financials, shipping, and timeline",
+      "type": "object",
+      "properties": {
+        "workspaceId": { "type": "string", "maxLength": 128 },
+        "orderNumber": { "type": "string", "maxLength": 32 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "customerPhone": { "type": "string", "maxLength": 32 },
+        "customerAltPhone": { "type": "string", "maxLength": 32 },
+        "customerCity": { "type": "string", "maxLength": 80 },
+        "customerAddress": { "type": "string", "maxLength": 400 },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "discount": { "type": "number" },
+        "deliveryCharge": { "type": "number" },
+        "additionalCharges": { "type": "number" },
+        "packagingCost": { "type": "number" },
+        "total": { "type": "number" },
+        "productCostTotal": { "type": "number" },
+        "amountPaid": { "type": "number" },
+        "balanceDue": { "type": "number" },
+        "orderStatus": {
+          "type": "string",
+          "enum": ["Pending Confirmation", "Confirmed", "Processing", "Ready to Ship", "Shipped", "Delivered", "Cancelled", "Return Requested", "Returned"]
+        },
+        "paymentStatus": { "type": "string", "enum": ["Unpaid", "Partially Paid", "Paid", "Refunded"] },
+        "source": { "type": "string", "enum": ["WhatsApp", "Instagram", "Facebook", "Website", "Walk-in", "Storefront", "Other"] },
+        "paymentMethod": { "type": "string", "enum": ["COD", "Bank Transfer", "Cash", "Other"] },
+        "courierName": { "type": "string", "maxLength": 80 },
+        "trackingNumber": { "type": "string", "maxLength": 80 },
+        "trackingUrl": { "type": "string", "maxLength": 300 },
+        "stockReserved": { "type": "boolean" },
+        "returnedVerified": { "type": "boolean" },
+        "internalNotes": { "type": "string", "maxLength": 800 },
+        "customerNotes": { "type": "string", "maxLength": 800 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["workspaceId", "orderNumber", "customerId", "customerName", "customerPhone", "customerCity", "items", "total", "orderStatus", "paymentStatus", "source", "paymentMethod", "createdAt", "updatedAt"]
+    },
+    "InventoryMovement": {
+      "title": "InventoryMovement",
+      "description": "Immutable stock movement audit entry",
+      "type": "object",
+      "properties": {
+        "workspaceId": { "type": "string", "maxLength": 128 },
+        "productId": { "type": "string", "maxLength": 128 },
+        "productName": { "type": "string", "maxLength": 140 },
+        "variantLabel": { "type": "string", "maxLength": 80 },
+        "type": { "type": "string", "enum": ["purchase", "reservation", "cancellation", "return_verified", "manual"] },
+        "quantityDelta": { "type": "number" },
+        "previousStock": { "type": "number" },
+        "newStock": { "type": "number" },
+        "reason": { "type": "string", "maxLength": 240 },
+        "orderId": { "type": "string", "maxLength": 128 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdByName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["workspaceId", "productId", "productName", "type", "quantityDelta", "previousStock", "newStock", "createdBy", "createdAt"]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Business operating, delivery, packaging, or refund expense",
+      "type": "object",
+      "properties": {
+        "workspaceId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 140 },
+        "category": { "type": "string", "enum": ["delivery", "packaging", "marketing", "refund", "other"] },
+        "amount": { "type": "number" },
+        "orderId": { "type": "string", "maxLength": 128 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "date": { "type": "string", "maxLength": 32 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["workspaceId", "title", "category", "amount", "date", "createdBy", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Workspace notification entry",
+      "type": "object",
+      "properties": {
+        "workspaceId": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "enum": ["new_order", "low_stock", "return", "team", "system"] },
+        "title": { "type": "string", "maxLength": 140 },
+        "body": { "type": "string", "maxLength": 300 },
+        "read": { "type": "boolean" },
+        "linkPath": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["workspaceId", "type", "title", "body", "read", "createdAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Immutable team activity log record",
+      "type": "object",
+      "properties": {
+        "workspaceId": { "type": "string", "maxLength": 128 },
+        "actorId": { "type": "string", "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "actorRole": { "type": "string", "enum": ["owner", "manager", "staff"] },
+        "action": { "type": "string", "maxLength": 80 },
+        "targetType": { "type": "string", "maxLength": 40 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["workspaceId", "actorId", "actorName", "actorRole", "action", "summary", "createdAt"]
+    },
+    "PublicStorefront": {
+      "title": "PublicStorefront",
+      "description": "Sanitized public storefront catalog without PII or product costs",
+      "type": "object",
+      "properties": {
+        "workspaceId": { "type": "string", "maxLength": 128 },
+        "slug": { "type": "string", "maxLength": 80, "pattern": "^[a-z0-9\\-]+$" },
+        "businessName": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "maxLength": 80 },
+        "tagline": { "type": "string", "maxLength": 180 },
+        "logoUrl": { "type": "string", "maxLength": 500 },
+        "currency": { "type": "string", "maxLength": 10 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "defaultDeliveryCharge": { "type": "number" },
+        "enabled": { "type": "boolean" },
+        "products": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["workspaceId", "slug", "businessName", "currency", "defaultDeliveryCharge", "enabled", "updatedAt"]
+    },
+    "IncomingStorefrontOrder": {
+      "title": "IncomingStorefrontOrder",
+      "description": "Write-only public order submission dropbox awaiting seller review",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "maxLength": 80 },
+        "workspaceId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "customerPhone": { "type": "string", "minLength": 7, "maxLength": 32 },
+        "customerCity": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "customerAddress": { "type": "string", "minLength": 5, "maxLength": 400 },
+        "customerNotes": { "type": "string", "maxLength": 500 },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "deliveryCharge": { "type": "number" },
+        "total": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["slug", "workspaceId", "customerName", "customerPhone", "customerCity", "customerAddress", "items", "total", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": "User", "description": "Private user account profile" },
+    "/workspaces/{workspaceId}": { "schema": "Workspace", "description": "Business workspace root document" },
+    "/workspaces/{workspaceId}/members/{memberId}": { "schema": "WorkspaceMember", "description": "Team RBAC membership records" },
+    "/workspaces/{workspaceId}/products/{productId}": { "schema": "Product", "description": "Product catalog and bounded variants" },
+    "/workspaces/{workspaceId}/customers/{customerId}": { "schema": "Customer", "description": "Customer CRM records" },
+    "/workspaces/{workspaceId}/orders/{orderId}": { "schema": "Order", "description": "Workspace order records" },
+    "/workspaces/{workspaceId}/inventoryMovements/{movementId}": { "schema": "InventoryMovement", "description": "Stock movement audit log" },
+    "/workspaces/{workspaceId}/expenses/{expenseId}": { "schema": "Expense", "description": "Operating and refund expenses" },
+    "/workspaces/{workspaceId}/notifications/{notificationId}": { "schema": "Notification", "description": "Workspace alert notifications" },
+    "/workspaces/{workspaceId}/activityLogs/{logId}": { "schema": "ActivityLog", "description": "Team action audit logs" },
+    "/publicStorefronts/{slug}": { "schema": "PublicStorefront", "description": "Sanitized public storefront catalog" },
+    "/publicStorefronts/{slug}/incomingOrders/{orderId}": { "schema": "IncomingStorefrontOrder", "description": "Public checkout order dropbox" }
+  }
+}

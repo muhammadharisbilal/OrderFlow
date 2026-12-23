@@ -1,0 +1,6 @@
+{
+  "name": "OrderFlow",
+  "description": "From scattered orders to a business under control. Centralized social commerce order, inventory, shipping, finance, and storefront management SaaS for online sellers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

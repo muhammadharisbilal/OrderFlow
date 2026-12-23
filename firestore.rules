@@ -1,0 +1,511 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSlug(slug) {
+      return slug is string && slug.size() >= 2 && slug.size() <= 80 && slug.matches('^[a-z0-9\\-]+$');
+    }
+
+    function isStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptStr(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isNum(val, minVal, maxVal) {
+      return (val is int || val is float) && val >= minVal && val <= maxVal;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Workspace RBAC helpers (single document lookups)
+    function memberPath(workspaceId, uid) {
+      return /databases/$(database)/documents/workspaces/$(workspaceId)/members/$(uid);
+    }
+
+    function isMember(workspaceId) {
+      return isSignedIn() && exists(memberPath(workspaceId, request.auth.uid));
+    }
+
+    function memberRole(workspaceId) {
+      return get(memberPath(workspaceId, request.auth.uid)).data.role;
+    }
+
+    function isOwner(workspaceId) {
+      return isMember(workspaceId) && memberRole(workspaceId) == 'owner';
+    }
+
+    function isOwnerOrManager(workspaceId) {
+      return isMember(workspaceId) && memberRole(workspaceId) in ['owner', 'manager'];
+    }
+
+    // Validation blueprints
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'theme', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'defaultWorkspaceId', 'theme', 'createdAt', 'updatedAt'])
+        && data.uid == request.auth.uid
+        && isStr(data.email, 3, 200)
+        && isStr(data.displayName, 1, 120)
+        && isOptStr(data, 'photoURL', 500)
+        && isOptStr(data, 'defaultWorkspaceId', 128)
+        && data.theme in ['light', 'dark']
+        && isStr(data.createdAt, 10, 40)
+        && isStr(data.updatedAt, 10, 40);
+    }
+
+    function isValidWorkspace(data, workspaceId) {
+      return data.keys().hasAll(['id', 'name', 'slug', 'ownerId', 'ownerName', 'currency', 'timezone', 'plan', 'onboardingCompleted', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'name', 'slug', 'ownerId', 'ownerName', 'category', 'currency', 'timezone',
+          'phone', 'address', 'logoUrl', 'orderPrefix', 'nextOrderSeq', 'defaultDeliveryCharge',
+          'defaultPaymentMethod', 'defaultOrderStatus', 'allowNegativeStock', 'lowStockThreshold',
+          'dateFormat', 'language', 'plan', 'storefrontEnabled', 'storefrontTagline',
+          'onboardingCompleted', 'stockReservationPolicy', 'notifyNewOrder', 'notifyLowStock',
+          'notifyReturn', 'createdAt', 'updatedAt'
+        ])
+        && data.id == workspaceId
+        && isStr(data.name, 1, 120)
+        && isValidSlug(data.slug)
+        && isStr(data.ownerId, 1, 128)
+        && isStr(data.ownerName, 1, 120)
+        && isStr(data.currency, 1, 10)
+        && isStr(data.timezone, 1, 60)
+        && data.plan in ['free', 'starter', 'growth', 'business']
+        && data.onboardingCompleted is bool
+        && isOptStr(data, 'category', 80)
+        && isOptStr(data, 'phone', 40)
+        && isOptStr(data, 'address', 300)
+        && isOptStr(data, 'logoUrl', 500)
+        && isOptStr(data, 'orderPrefix', 12)
+        && isOptStr(data, 'defaultPaymentMethod', 32)
+        && isOptStr(data, 'defaultOrderStatus', 40)
+        && isOptStr(data, 'dateFormat', 24)
+        && isOptStr(data, 'language', 16)
+        && isOptStr(data, 'storefrontTagline', 180)
+        && isOptStr(data, 'stockReservationPolicy', 20)
+        && (!('nextOrderSeq' in data) || isNum(data.nextOrderSeq, 1, 9999999))
+        && (!('defaultDeliveryCharge' in data) || isNum(data.defaultDeliveryCharge, 0, 100000))
+        && (!('lowStockThreshold' in data) || isNum(data.lowStockThreshold, 0, 100000))
+        && (!('allowNegativeStock' in data) || data.allowNegativeStock is bool)
+        && (!('storefrontEnabled' in data) || data.storefrontEnabled is bool)
+        && (!('notifyNewOrder' in data) || data.notifyNewOrder is bool)
+        && (!('notifyLowStock' in data) || data.notifyLowStock is bool)
+        && (!('notifyReturn' in data) || data.notifyReturn is bool)
+        && isStr(data.createdAt, 10, 40)
+        && isStr(data.updatedAt, 10, 40);
+    }
+
+    function isValidMember(data) {
+      return data.keys().hasAll(['userId', 'email', 'displayName', 'role', 'status', 'joinedAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'email', 'displayName', 'role', 'status', 'joinedAt', 'updatedAt'])
+        && isStr(data.userId, 1, 128)
+        && isStr(data.email, 3, 200)
+        && isStr(data.displayName, 1, 120)
+        && data.role in ['owner', 'manager', 'staff']
+        && data.status in ['active', 'invited']
+        && isStr(data.joinedAt, 10, 40)
+        && isStr(data.updatedAt, 10, 40);
+    }
+
+    function isValidProduct(data, workspaceId) {
+      return data.keys().hasAll(['workspaceId', 'name', 'sku', 'category', 'price', 'cost', 'stock', 'lowStockThreshold', 'status', 'hasVariants', 'variants', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'workspaceId', 'name', 'description', 'sku', 'category', 'price', 'cost',
+          'stock', 'lowStockThreshold', 'imageUrl', 'status', 'hasVariants', 'variants',
+          'createdAt', 'updatedAt'
+        ])
+        && data.workspaceId == workspaceId
+        && isStr(data.name, 1, 140)
+        && isOptStr(data, 'description', 1000)
+        && isStr(data.sku, 1, 64)
+        && isStr(data.category, 1, 80)
+        && isNum(data.price, 0, 100000000)
+        && isNum(data.cost, 0, 100000000)
+        && isNum(data.stock, -100000, 1000000)
+        && isNum(data.lowStockThreshold, 0, 100000)
+        && isOptStr(data, 'imageUrl', 500)
+        && data.status in ['active', 'archived']
+        && data.hasVariants is bool
+        && data.variants is list && data.variants.size() <= 30
+        && isStr(data.createdAt, 10, 40)
+        && isStr(data.updatedAt, 10, 40);
+    }
+
+    function isValidCustomer(data, workspaceId) {
+      return data.keys().hasAll(['workspaceId', 'name', 'phone', 'city', 'totalOrders', 'totalSpent', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'workspaceId', 'name', 'phone', 'altPhone', 'email', 'address', 'city',
+          'notes', 'totalOrders', 'deliveredOrders', 'cancelledOrders', 'returnedOrders',
+          'totalSpent', 'lastOrderAt', 'createdAt', 'updatedAt'
+        ])
+        && data.workspaceId == workspaceId
+        && isStr(data.name, 1, 120)
+        && isStr(data.phone, 5, 32)
+        && isOptStr(data, 'altPhone', 32)
+        && isOptStr(data, 'email', 200)
+        && isOptStr(data, 'address', 400)
+        && isStr(data.city, 1, 80)
+        && isOptStr(data, 'notes', 600)
+        && isNum(data.totalOrders, 0, 100000)
+        && isNum(data.totalSpent, 0, 1000000000)
+        && (!('deliveredOrders' in data) || isNum(data.deliveredOrders, 0, 100000))
+        && (!('cancelledOrders' in data) || isNum(data.cancelledOrders, 0, 100000))
+        && (!('returnedOrders' in data) || isNum(data.returnedOrders, 0, 100000))
+        && isOptStr(data, 'lastOrderAt', 40)
+        && isStr(data.createdAt, 10, 40)
+        && isStr(data.updatedAt, 10, 40);
+    }
+
+    function isValidOrder(data, workspaceId) {
+      return data.keys().hasAll([
+          'workspaceId', 'orderNumber', 'customerId', 'customerName', 'customerPhone',
+          'customerCity', 'items', 'subtotal', 'total', 'orderStatus', 'paymentStatus',
+          'source', 'paymentMethod', 'timeline', 'payments', 'createdBy', 'updatedBy',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'workspaceId', 'orderNumber', 'customerId', 'customerName', 'customerPhone',
+          'customerAltPhone', 'customerCity', 'customerAddress', 'items', 'subtotal',
+          'discount', 'deliveryCharge', 'additionalCharges', 'packagingCost', 'total',
+          'productCostTotal', 'amountPaid', 'balanceDue', 'orderStatus', 'paymentStatus',
+          'source', 'paymentMethod', 'courierName', 'trackingNumber', 'trackingUrl',
+          'shippedAt', 'deliveredAt', 'stockReserved', 'returnedVerified', 'internalNotes',
+          'customerNotes', 'timeline', 'payments', 'createdBy', 'updatedBy', 'createdAt',
+          'updatedAt'
+        ])
+        && data.workspaceId == workspaceId
+        && isStr(data.orderNumber, 1, 32)
+        && isStr(data.customerId, 1, 128)
+        && isStr(data.customerName, 1, 120)
+        && isStr(data.customerPhone, 5, 32)
+        && isOptStr(data, 'customerAltPhone', 32)
+        && isStr(data.customerCity, 1, 80)
+        && isOptStr(data, 'customerAddress', 400)
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 50
+        && isNum(data.subtotal, 0, 1000000000)
+        && isNum(data.total, 0, 1000000000)
+        && (!('discount' in data) || isNum(data.discount, 0, 1000000000))
+        && (!('deliveryCharge' in data) || isNum(data.deliveryCharge, 0, 1000000))
+        && (!('additionalCharges' in data) || isNum(data.additionalCharges, 0, 10000000))
+        && (!('packagingCost' in data) || isNum(data.packagingCost, 0, 10000000))
+        && (!('productCostTotal' in data) || isNum(data.productCostTotal, 0, 1000000000))
+        && (!('amountPaid' in data) || isNum(data.amountPaid, 0, 1000000000))
+        && (!('balanceDue' in data) || isNum(data.balanceDue, 0, 1000000000))
+        && data.orderStatus in ['Pending Confirmation', 'Confirmed', 'Processing', 'Ready to Ship', 'Shipped', 'Delivered', 'Cancelled', 'Return Requested', 'Returned']
+        && data.paymentStatus in ['Unpaid', 'Partially Paid', 'Paid', 'Refunded']
+        && data.source in ['WhatsApp', 'Instagram', 'Facebook', 'Website', 'Walk-in', 'Storefront', 'Other']
+        && data.paymentMethod in ['COD', 'Bank Transfer', 'Cash', 'Other']
+        && isOptStr(data, 'courierName', 80)
+        && isOptStr(data, 'trackingNumber', 80)
+        && isOptStr(data, 'trackingUrl', 300)
+        && isOptStr(data, 'shippedAt', 40)
+        && isOptStr(data, 'deliveredAt', 40)
+        && (!('stockReserved' in data) || data.stockReserved is bool)
+        && (!('returnedVerified' in data) || data.returnedVerified is bool)
+        && isOptStr(data, 'internalNotes', 800)
+        && isOptStr(data, 'customerNotes', 800)
+        && data.timeline is list && data.timeline.size() <= 50
+        && data.payments is list && data.payments.size() <= 25
+        && isStr(data.createdBy, 1, 128)
+        && isStr(data.updatedBy, 1, 128)
+        && isStr(data.createdAt, 10, 40)
+        && isStr(data.updatedAt, 10, 40);
+    }
+
+    function isValidMovement(data, workspaceId) {
+      return data.keys().hasAll(['workspaceId', 'productId', 'productName', 'type', 'quantityDelta', 'previousStock', 'newStock', 'reason', 'createdBy', 'createdAt'])
+        && data.keys().hasOnly(['id', 'workspaceId', 'productId', 'productName', 'variantId', 'variantLabel', 'type', 'quantityDelta', 'previousStock', 'newStock', 'reason', 'orderId', 'createdBy', 'createdByName', 'createdAt'])
+        && data.workspaceId == workspaceId
+        && isStr(data.productId, 1, 128)
+        && isStr(data.productName, 1, 140)
+        && isOptStr(data, 'variantId', 128)
+        && isOptStr(data, 'variantLabel', 80)
+        && data.type in ['purchase', 'reservation', 'cancellation', 'return_verified', 'manual']
+        && isNum(data.quantityDelta, -1000000, 1000000)
+        && isNum(data.previousStock, -100000, 1000000)
+        && isNum(data.newStock, -100000, 1000000)
+        && isStr(data.reason, 1, 240)
+        && isOptStr(data, 'orderId', 128)
+        && data.createdBy == request.auth.uid
+        && isOptStr(data, 'createdByName', 120)
+        && isStr(data.createdAt, 10, 40);
+    }
+
+    function isValidExpense(data, workspaceId) {
+      return data.keys().hasAll(['workspaceId', 'title', 'category', 'amount', 'date', 'createdBy', 'createdAt'])
+        && data.keys().hasOnly(['id', 'workspaceId', 'title', 'category', 'amount', 'orderId', 'notes', 'date', 'createdBy', 'createdAt'])
+        && data.workspaceId == workspaceId
+        && isStr(data.title, 1, 140)
+        && data.category in ['delivery', 'packaging', 'marketing', 'refund', 'other']
+        && isNum(data.amount, 0, 1000000000)
+        && isOptStr(data, 'orderId', 128)
+        && isOptStr(data, 'notes', 400)
+        && isStr(data.date, 8, 32)
+        && data.createdBy == request.auth.uid
+        && isStr(data.createdAt, 10, 40);
+    }
+
+    function isValidNotification(data, workspaceId) {
+      return data.keys().hasAll(['workspaceId', 'type', 'title', 'body', 'read', 'createdAt'])
+        && data.keys().hasOnly(['id', 'workspaceId', 'type', 'title', 'body', 'read', 'linkPath', 'createdAt'])
+        && data.workspaceId == workspaceId
+        && data.type in ['new_order', 'low_stock', 'return', 'team', 'system']
+        && isStr(data.title, 1, 140)
+        && isStr(data.body, 1, 300)
+        && data.read is bool
+        && isOptStr(data, 'linkPath', 80)
+        && isStr(data.createdAt, 10, 40);
+    }
+
+    function isValidActivityLog(data, workspaceId) {
+      return data.keys().hasAll(['workspaceId', 'actorId', 'actorName', 'actorRole', 'action', 'targetType', 'targetId', 'summary', 'createdAt'])
+        && data.keys().hasOnly(['id', 'workspaceId', 'actorId', 'actorName', 'actorRole', 'action', 'targetType', 'targetId', 'summary', 'createdAt'])
+        && data.workspaceId == workspaceId
+        && data.actorId == request.auth.uid
+        && isStr(data.actorName, 1, 120)
+        && data.actorRole in ['owner', 'manager', 'staff']
+        && isStr(data.action, 1, 80)
+        && isStr(data.targetType, 1, 40)
+        && isStr(data.targetId, 1, 128)
+        && isStr(data.summary, 1, 240)
+        && isStr(data.createdAt, 10, 40);
+    }
+
+    function isValidPublicStorefront(data, slug) {
+      return data.keys().hasAll(['workspaceId', 'slug', 'businessName', 'currency', 'defaultDeliveryCharge', 'enabled', 'products', 'updatedAt'])
+        && data.keys().hasOnly(['workspaceId', 'slug', 'businessName', 'category', 'tagline', 'logoUrl', 'currency', 'phone', 'defaultDeliveryCharge', 'enabled', 'products', 'updatedAt'])
+        && isStr(data.workspaceId, 1, 128)
+        && data.slug == slug
+        && isStr(data.businessName, 1, 120)
+        && isOptStr(data, 'category', 80)
+        && isOptStr(data, 'tagline', 180)
+        && isOptStr(data, 'logoUrl', 500)
+        && isStr(data.currency, 1, 10)
+        && isOptStr(data, 'phone', 40)
+        && isNum(data.defaultDeliveryCharge, 0, 100000)
+        && data.enabled is bool
+        && data.products is list && data.products.size() <= 100
+        && isStr(data.updatedAt, 10, 40);
+    }
+
+    function isValidIncomingOrder(data, slug) {
+      return data.keys().hasAll(['slug', 'workspaceId', 'customerName', 'customerPhone', 'customerCity', 'customerAddress', 'items', 'subtotal', 'deliveryCharge', 'total', 'status', 'createdAt'])
+        && data.keys().hasOnly(['id', 'slug', 'workspaceId', 'customerName', 'customerPhone', 'customerCity', 'customerAddress', 'customerNotes', 'items', 'subtotal', 'deliveryCharge', 'total', 'status', 'createdAt'])
+        && data.slug == slug
+        && isStr(data.workspaceId, 1, 128)
+        && isStr(data.customerName, 2, 120)
+        && isStr(data.customerPhone, 7, 32)
+        && isStr(data.customerCity, 2, 80)
+        && isStr(data.customerAddress, 5, 400)
+        && isOptStr(data, 'customerNotes', 500)
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 30
+        && isNum(data.subtotal, 0, 100000000)
+        && isNum(data.deliveryCharge, 0, 100000)
+        && isNum(data.total, 0, 100000000)
+        && data.status == 'pending'
+        && isStr(data.createdAt, 10, 40);
+    }
+
+    // /users/{userId} - strictly private per user
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow create: if isVerified() && isValidId(userId) && request.auth.uid == userId && isValidUser(incoming());
+      allow update: if isVerified() && isValidId(userId) && request.auth.uid == userId
+        && isValidUser(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'defaultWorkspaceId', 'theme', 'updatedAt']);
+    }
+
+    // /workspaces/{workspaceId}
+    match /workspaces/{workspaceId} {
+      allow get: if isValidId(workspaceId) && isMember(workspaceId);
+      allow create: if isVerified() && isValidId(workspaceId)
+        && isValidWorkspace(incoming(), workspaceId)
+        && incoming().ownerId == request.auth.uid;
+      allow update: if isVerified() && isValidId(workspaceId)
+        && isValidWorkspace(incoming(), workspaceId)
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && (
+          isOwner(workspaceId)
+          || (isMember(workspaceId) && incoming().diff(existing()).affectedKeys().hasOnly(['nextOrderSeq', 'updatedAt']))
+        );
+      allow delete: if isVerified() && isValidId(workspaceId) && isOwner(workspaceId);
+
+      // /members/{memberId} - RBAC source of truth
+      match /members/{memberId} {
+        allow get: if isValidId(workspaceId) && isValidId(memberId) && isMember(workspaceId);
+        allow list: if isMember(workspaceId);
+        allow create: if isVerified() && isValidId(workspaceId) && isValidId(memberId)
+          && isValidMember(incoming())
+          && (
+            (memberId == request.auth.uid && incoming().userId == request.auth.uid && incoming().role == 'owner'
+              && getAfter(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerId == request.auth.uid)
+            || (isOwner(workspaceId) && incoming().role in ['manager', 'staff'])
+          );
+        allow update: if isVerified() && isValidId(workspaceId) && isValidId(memberId)
+          && isValidMember(incoming())
+          && isOwner(workspaceId)
+          && memberId != request.auth.uid
+          && incoming().userId == existing().userId
+          && incoming().joinedAt == existing().joinedAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'status', 'displayName', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(workspaceId) && isValidId(memberId)
+          && isOwner(workspaceId) && memberId != request.auth.uid;
+      }
+
+      // /products/{productId}
+      match /products/{productId} {
+        allow get: if isValidId(workspaceId) && isValidId(productId) && isMember(workspaceId);
+        allow list: if isMember(workspaceId);
+        allow create: if isVerified() && isValidId(workspaceId) && isValidId(productId)
+          && isValidProduct(incoming(), workspaceId) && isOwnerOrManager(workspaceId);
+        allow update: if isVerified() && isValidId(workspaceId) && isValidId(productId)
+          && isValidProduct(incoming(), workspaceId)
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().createdAt == existing().createdAt
+          && (
+            isOwnerOrManager(workspaceId)
+            || (isMember(workspaceId) && incoming().diff(existing()).affectedKeys().hasOnly(['stock', 'variants', 'updatedAt']))
+          );
+        allow delete: if isVerified() && isValidId(workspaceId) && isValidId(productId) && isOwnerOrManager(workspaceId);
+      }
+
+      // /customers/{customerId}
+      match /customers/{customerId} {
+        allow get: if isValidId(workspaceId) && isValidId(customerId) && isMember(workspaceId);
+        allow list: if isMember(workspaceId);
+        allow create: if isVerified() && isValidId(workspaceId) && isValidId(customerId)
+          && isValidCustomer(incoming(), workspaceId) && isMember(workspaceId);
+        allow update: if isVerified() && isValidId(workspaceId) && isValidId(customerId)
+          && isValidCustomer(incoming(), workspaceId)
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().createdAt == existing().createdAt
+          && isMember(workspaceId);
+        allow delete: if isVerified() && isValidId(workspaceId) && isValidId(customerId) && isOwnerOrManager(workspaceId);
+      }
+
+      // /orders/{orderId}
+      match /orders/{orderId} {
+        allow get: if isValidId(workspaceId) && isValidId(orderId) && isMember(workspaceId);
+        allow list: if isMember(workspaceId);
+        allow create: if isVerified() && isValidId(workspaceId) && isValidId(orderId)
+          && isValidOrder(incoming(), workspaceId) && isMember(workspaceId);
+        allow update: if isVerified() && isValidId(workspaceId) && isValidId(orderId)
+          && isValidOrder(incoming(), workspaceId)
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().createdAt == existing().createdAt
+          && incoming().createdBy == existing().createdBy
+          && (
+            isOwnerOrManager(workspaceId)
+            || (isMember(workspaceId) && incoming().diff(existing()).affectedKeys().hasOnly([
+              'orderStatus', 'paymentStatus', 'amountPaid', 'balanceDue', 'payments',
+              'courierName', 'trackingNumber', 'trackingUrl', 'shippedAt', 'deliveredAt',
+              'internalNotes', 'timeline', 'updatedBy', 'updatedAt'
+            ]))
+          );
+        allow delete: if isVerified() && isValidId(workspaceId) && isValidId(orderId) && isOwner(workspaceId);
+      }
+
+      // /inventoryMovements/{movementId} - append-only audit ledger
+      match /inventoryMovements/{movementId} {
+        allow get: if isValidId(workspaceId) && isValidId(movementId) && isMember(workspaceId);
+        allow list: if isMember(workspaceId);
+        allow create: if isVerified() && isValidId(workspaceId) && isValidId(movementId)
+          && isValidMovement(incoming(), workspaceId) && isMember(workspaceId);
+      }
+
+      // /expenses/{expenseId} - owner & manager only (restricted from staff)
+      match /expenses/{expenseId} {
+        allow get: if isValidId(workspaceId) && isValidId(expenseId) && isOwnerOrManager(workspaceId);
+        allow list: if isOwnerOrManager(workspaceId);
+        allow create: if isVerified() && isValidId(workspaceId) && isValidId(expenseId)
+          && isValidExpense(incoming(), workspaceId) && isOwnerOrManager(workspaceId);
+        allow update: if isVerified() && isValidId(workspaceId) && isValidId(expenseId)
+          && isValidExpense(incoming(), workspaceId)
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && isOwnerOrManager(workspaceId);
+        allow delete: if isVerified() && isValidId(workspaceId) && isValidId(expenseId) && isOwner(workspaceId);
+      }
+
+      // /notifications/{notificationId}
+      match /notifications/{notificationId} {
+        allow get: if isValidId(workspaceId) && isValidId(notificationId) && isMember(workspaceId);
+        allow list: if isMember(workspaceId);
+        allow create: if isVerified() && isValidId(workspaceId) && isValidId(notificationId)
+          && isValidNotification(incoming(), workspaceId) && isMember(workspaceId);
+        allow update: if isVerified() && isValidId(workspaceId) && isValidId(notificationId)
+          && isValidNotification(incoming(), workspaceId)
+          && isMember(workspaceId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+        allow delete: if isVerified() && isValidId(workspaceId) && isValidId(notificationId) && isOwnerOrManager(workspaceId);
+      }
+
+      // /activityLogs/{logId} - append-only team audit trail
+      match /activityLogs/{logId} {
+        allow get: if isValidId(workspaceId) && isValidId(logId) && isMember(workspaceId);
+        allow list: if isMember(workspaceId);
+        allow create: if isVerified() && isValidId(workspaceId) && isValidId(logId)
+          && isValidActivityLog(incoming(), workspaceId) && isMember(workspaceId);
+      }
+    }
+
+    // /publicStorefronts/{slug} - sanitized public catalog
+    match /publicStorefronts/{slug} {
+      allow get: if isValidSlug(slug);
+      allow create: if isVerified() && isValidSlug(slug)
+        && isValidPublicStorefront(incoming(), slug)
+        && isOwnerOrManager(incoming().workspaceId);
+      allow update: if isVerified() && isValidSlug(slug)
+        && isValidPublicStorefront(incoming(), slug)
+        && incoming().workspaceId == existing().workspaceId
+        && isOwnerOrManager(existing().workspaceId);
+      allow delete: if isVerified() && isValidSlug(slug) && isOwner(existing().workspaceId);
+
+      // Write-only public order dropbox (only readable by workspace members)
+      match /incomingOrders/{orderId} {
+        allow create: if isValidSlug(slug) && isValidId(orderId)
+          && isValidIncomingOrder(incoming(), slug)
+          && exists(/databases/$(database)/documents/publicStorefronts/$(slug))
+          && get(/databases/$(database)/documents/publicStorefronts/$(slug)).data.enabled == true
+          && incoming().workspaceId == get(/databases/$(database)/documents/publicStorefronts/$(slug)).data.workspaceId;
+        allow get: if isValidSlug(slug) && isValidId(orderId)
+          && isMember(get(/databases/$(database)/documents/publicStorefronts/$(slug)).data.workspaceId);
+        allow list: if isValidSlug(slug)
+          && isMember(get(/databases/$(database)/documents/publicStorefronts/$(slug)).data.workspaceId);
+        allow delete: if isVerified() && isValidSlug(slug) && isValidId(orderId)
+          && isMember(get(/databases/$(database)/documents/publicStorefronts/$(slug)).data.workspaceId);
+      }
+    }
+  }
+}
